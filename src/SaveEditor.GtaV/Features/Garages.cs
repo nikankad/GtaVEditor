@@ -206,12 +206,22 @@ public sealed class GarageSlot
         });
     }
 
+    // The editor reads the plate and the look struct at fixed offsets, and the model and plate style as whole numbers,
+    // so a save whose entries are cut short or typed differently (a damaged or crafted file) is refused here instead
+    // of crashing or reading past the data later.
     internal static bool HasLayout(PsoNode entry) =>
         new[] { PosX, PosY, PosZ, Model, DirX, DirY, Health1, Health2, InUse, InUse2, Count, Unknown2EFC, UnknownFB04, Look }
             .All(h => entry.Children.Any(c => c.NameHash == h))
+        && entry.Children.First(c => c.NameHash == Model).IsWholeNumber
+        && entry.Children.First(c => c.NameHash == Count).IsWholeNumber
+        && Fits(entry, PlateAt + PlateLength)
         && entry.Children.First(c => c.NameHash == Look) is var look
+        && look.Field?.Type == PsoType.Structure
+        && Fits(look, VehicleLook.Size)
         && new[] { Primary, Secondary, Pearl, Wheels, SmokeR, SmokeG, SmokeB, LookE2E8, LookA2E9, Look87A3, 0x8EA846D0u }
             .All(h => look.Children.Any(c => c.NameHash == h && c.IsValue));
+
+    private static bool Fits(PsoNode node, int length) => node.Offset >= 0 && (long)node.Offset + length <= node.Document.Data.Length;
 }
 
 /// <summary>The six safehouse garages and their parking spaces.</summary>

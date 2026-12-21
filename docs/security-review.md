@@ -9,9 +9,22 @@ No critical or high-severity issues. No secrets are committed, the workflows tak
 file cannot run code or make the editor write anywhere other than the file the user chose.
 Three issues are worth fixing.
 
+## Status (December 2026)
+
+- **Crafted save crash:** fixed in code. Garage and hangar slots are checked for size and field types when the save
+  loads, the vehicle look refuses a struct that is cut short, and the app reports unexpected errors instead of closing.
+  Regression checks cover the look bounds and the integer-type test.
+- **Release checksum:** fixed. The release job writes `SHA256SUMS.txt` and attaches it next to the EXE.
+- **Release approval:** partly fixed. The release job now runs in a `release` environment. The rest needs the
+  repository owner, in Settings: add a required reviewer to that environment and limit it to `main`, move
+  `GTAV_SAVE_KEY` from the repository secrets into the environment, and protect `main`. Code signing is still open.
+- Also checked and found not exploitable: the stat-table scan stays linear (a strictly ascending run can hold a given
+  hash only once), backup restore only reads from the backups folder and never writes into it, and the key import reads
+  at most 32 bytes.
+
 ## Findings
 
-### Medium: releases publish automatically with no approval step
+### Medium: releases publish automatically with no approval step (partly fixed)
 
 Every push to `main` builds and publishes a public release, and the EXE is not code-signed. A merged pull request
 reaches users within minutes, and the secrets the release job uses are repository-level, so any workflow run by
@@ -24,14 +37,14 @@ Recommended, in the repository settings:
 - Protect `main` so changes need a pull request and passing CI.
 - Consider code signing, so users can tell an official build from a modified one.
 
-### Low: releases no longer include a checksum
+### Low: releases no longer include a checksum (fixed)
 
 CI writes `SHA256SUMS.txt`, but the release workflow does not attach it. Without code signing, a published checksum
 is the only way users can check that their download matches the build.
 
 Recommended: compute the SHA-256 in the release job and attach `SHA256SUMS.txt` next to the EXE.
 
-### Low: a crafted save can crash the app
+### Low: a crafted save can crash the app (fixed)
 
 A modified save file can make the editor close when it is opened. This is a crash only: the code is managed .NET,
 so an out-of-range read raises an exception rather than corrupting memory.

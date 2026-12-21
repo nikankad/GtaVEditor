@@ -43,6 +43,9 @@ public sealed class VehicleLook
     private const int ModsPointer = 8, ModsCount = 16, TyreVariation = 24, PaintAt = 27, SmokeAt = 33, NeonAt = 36,
         NeonSidesAt = 39, TintAt = 40, WheelTypeAt = 41, KitAt = 42;
 
+    /// <summary>Bytes of the look struct the editor reads and writes (through the mod kit at <c>KitAt</c>).</summary>
+    internal const int Size = KitAt + 2;
+
     private const byte Stock = 255;
     private const ushort NoKit = 0xFFFF;
 
@@ -63,6 +66,8 @@ public sealed class VehicleLook
         _data = look.Document.Data;
         _at = look.Offset;
         _model = model;
+        if (_at < 0 || (long)_at + Size > _data.Length)
+            throw new SaveFormatException("This vehicle's look data is cut short; the save may be damaged.");
         if (look.Document.ResolvePointer(_at + ModsPointer) is not { } start) return;
         int count = BinaryPrimitives.ReadUInt16BigEndian(_data.AsSpan(_at + ModsCount));
         var byKey = Parts.ToDictionary(p => GtaHash.Joaat("vmt_" + p), p => p);

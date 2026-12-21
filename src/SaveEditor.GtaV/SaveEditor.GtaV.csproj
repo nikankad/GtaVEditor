@@ -13,6 +13,11 @@
     <EmbeddedResource Include="Data\gtav-pc.key" LogicalName="SaveEditor.GtaV.gtav-pc.key" Condition="Exists('Data\gtav-pc.key')" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The regression checks call the bounds checks that guard fixed-offset reads directly. -->
+    <InternalsVisibleTo Include="SaveEditor.Checks" />
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

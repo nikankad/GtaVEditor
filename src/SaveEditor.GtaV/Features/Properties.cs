@@ -54,7 +54,8 @@ public sealed class PropertyVehicleSlot
 
     internal static bool HasLayout(PsoNode entry) =>
         new[] { Model, Primary, Secondary, Pearl, Wheels, SmokeR, SmokeG, SmokeB, Livery, Flags }
-            .All(h => entry.Children.Any(c => c.NameHash == h && c.IsValue));
+            .All(h => entry.Children.Any(c => c.NameHash == h && c.IsValue))
+        && entry.Children.First(c => c.NameHash == Model).IsWholeNumber;
 
     private const uint VehicleData = 0x943A0A56, Slots = 0xC3630453;
 

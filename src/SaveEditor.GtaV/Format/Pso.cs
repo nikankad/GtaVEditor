@@ -253,6 +253,10 @@ public sealed class PsoNode
 
     private bool IsPlainEnum => Field is { Type: PsoType.Enum, Subtype: 0 };
 
+    /// <summary>True for an integer value (signed or unsigned, any width, or a plain enum): one whose <see cref="ValueText"/> parses as a number.</summary>
+    public bool IsWholeNumber => Field?.Type is PsoType.SByte or PsoType.UByte or PsoType.SShort or PsoType.UShort
+        or PsoType.SInt or PsoType.UInt || IsPlainEnum;
+
     public string TypeName => Field?.Type switch
     {
         null => "struct",

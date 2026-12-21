@@ -214,6 +214,20 @@ try
         foreach (var name in new[] { "SGTA5+001", "SGTA5 001", "SGTA5001 ", "SGTA5-001", "SGTA50016", "SGTA5000" })
             Assert(SaveSlots.IndexOf(name) == null);
     });
+    Check("A vehicle look struct cut short by the end of the save is refused instead of read past", () =>
+    {
+        // An inline struct 4 bytes before the end of a 16-byte PSIN: far shorter than the look's fixed layout.
+        var (data, map, schema) = Schema((PsoType.Structure, 12, 1u));
+        var pso = PsoDocument.Load(Body(("PSIN", data), ("PMAP", map), ("PSCH", schema)));
+        var look = pso.Root.Children.Single();
+        Throws<SaveFormatException>(() => new VehicleLook(look, () => 0));
+    });
+    Check("Only integer fields count as whole numbers for model hashes and plate styles", () =>
+    {
+        var (data, map, schema) = Schema((PsoType.Float, 0, 0u), (PsoType.SInt, 4, 0u), (PsoType.Bool, 8, 0u), (PsoType.UByte, 9, 0u));
+        var pso = PsoDocument.Load(Body(("PSIN", data), ("PMAP", map), ("PSCH", schema)));
+        Assert(pso.Root.Children.Select(c => c.IsWholeNumber).SequenceEqual([false, true, false, true]));
+    });
 }
 finally { Directory.Delete(work, recursive: true); }
 Console.WriteLine($"{passed} passed, {failed} failed.");

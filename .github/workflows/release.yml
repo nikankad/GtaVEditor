@@ -29,6 +29,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 20
+    # Runs in the "release" environment so the repository owner can require an approval (Settings > Environments >
+    # release > Required reviewers) and limit it to main before anything is published. GitHub creates the environment
+    # on the first run if it doesn't exist; until protection rules are added there it behaves as before.
+    environment: release
     permissions:
       contents: write
     env:
@@ -124,6 +128,10 @@ jobs:
           $exe = Get-Item 'publish/GtaVSaveEditor.exe'
           if ($exe.Length -lt 30MB) { throw 'The EXE looks too small; the .NET runtime may not be bundled.' }
           "{0:N1} MB" -f ($exe.Length / 1MB)
+          # Published next to the EXE so people can check that the file they downloaded is the one this run built.
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLowerInvariant()
+          "SHA-256: $hash"
+          [IO.File]::WriteAllText((Join-Path $PWD 'publish/SHA256SUMS.txt'), "$hash  GtaVSaveEditor.exe`n")
 
       - name: Create the release
         if: steps.version.outputs.skip != 'true'
@@ -137,6 +145,8 @@ jobs:
             'Download **GtaVSaveEditor.exe** and run it. Nothing else to install: the .NET runtime and the save key are built in.',
             '',
             'Story mode PC saves only. Back up your saves before editing. GTA V Enhanced compatibility has not been verified.',
+            '',
+            "To check the download, compare the output of ``Get-FileHash GtaVSaveEditor.exe`` in PowerShell with **SHA256SUMS.txt**.",
             ''
           ) -join "`n"
           $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
@@ -144,6 +154,6 @@ jobs:
           $arguments = @('release', 'create', $env:RELEASE_TAG, '--target', $env:GITHUB_SHA, '--title', "GTA V Save Editor $env:RELEASE_TAG",
             '--notes-file', $notesPath, '--generate-notes')
           if ($env:RELEASE_TAG.StartsWith('v0.')) { $arguments += '--prerelease' }
-          $arguments += @('publish/GtaVSaveEditor.exe')
+          $arguments += @('publish/GtaVSaveEditor.exe', 'publish/SHA256SUMS.txt')
           gh @arguments
           if ($LASTEXITCODE -ne 0) { throw 'Release creation failed.' }
