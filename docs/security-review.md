@@ -17,10 +17,9 @@ Three issues are worth fixing.
 - **Release checksum:** fixed. The release job writes `SHA256SUMS.txt` and attaches it next to the EXE.
 - **Release approval:** partly fixed. The release job now runs in a `release` environment. The rest needs the
   repository owner, in Settings: add a required reviewer to that environment and limit it to `main`, move
-  `GTAV_SAVE_KEY` from the repository secrets into the environment, and protect `main`. Code signing is still open.
+  the release secret from the repository into the environment, and protect `main`. Code signing is still open.
 - Also checked and found not exploitable: the stat-table scan stays linear (a strictly ascending run can hold a given
-  hash only once), backup restore only reads from the backups folder and never writes into it, and the key import reads
-  at most 32 bytes.
+  hash only once), and backup restore only reads from the backups folder and never writes into it.
 
 ## Findings
 
