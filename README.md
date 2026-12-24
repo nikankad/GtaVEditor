@@ -8,7 +8,7 @@ This is a beta. Keep a separate copy of your saves; not every edit has been test
 
 ## Download
 
-Download **GtaVSaveEditor.exe** from the [releases page](https://github.com/nikankad/GtaVEditor/releases) and run it on Windows 10/11, 64-bit. The official EXE includes the .NET runtime and save encryption key, so there is nothing else to install.
+Download **GtaVSaveEditor.exe** from the [releases page](https://github.com/nikankad/GtaVEditor/releases) and run it on Windows 10/11, 64-bit. The official EXE includes everything it needs, so there is nothing else to install.
 
 PC story-mode saves only. GTA Online and console saves are unsupported, and GTA V Enhanced compatibility has not been verified.
 
@@ -44,7 +44,7 @@ dotnet restore SaveEditor.sln --locked-mode
 dotnet run --project src/SaveEditor.App
 ```
 
-Source builds need a one-time key import. Choose **Import key…**, select your 32-byte key file, then one of your saves to verify it. The imported key stays in `%AppData%\SaveEditor\keys\gtav-pc.key`.
+Source builds need a one-time setup before they can open saves. Follow the prompt on the start page.
 
 To publish a self-contained EXE:
 
@@ -52,6 +52,6 @@ To publish a self-contained EXE:
 dotnet publish src/SaveEditor.App -c Release -p:PublishProfile=Public -p:RestoreLockedMode=true -o publish
 ```
 
-[Report a bug](https://github.com/nikankad/GtaVEditor/issues/new) with your app version, game edition and steps to reproduce it. Leave out saves, encryption keys and personal paths. For security issues, see [the reporting policy](.github/SECURITY.md).
+[Report a bug](https://github.com/nikankad/GtaVEditor/issues/new) with your app version, game edition and steps to reproduce it. Leave out saves and personal paths. For security issues, see [the reporting policy](.github/SECURITY.md).
 
 Original code is licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for credits and third-party materials. This is an independent project, unaffiliated with Rockstar Games or Take-Two Interactive.
