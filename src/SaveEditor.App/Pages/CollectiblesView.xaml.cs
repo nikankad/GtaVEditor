@@ -101,7 +101,8 @@ public partial class CollectiblesView : UserControl
     {
         _onChanged();
         ShowCount();
-        Dispatcher.BeginInvoke(ApplyFilter);
+        // Only the "missing only" list depends on what's found; otherwise keep the list and map markers as they are.
+        if (MissingOnly.IsChecked == true) Dispatcher.BeginInvoke(ApplyFilter);
     }
 
     /// <summary>Re-reads everything (after another view changed the same save bytes).</summary>
@@ -111,7 +112,7 @@ public partial class CollectiblesView : UserControl
         _items.ForEach(i => i.Refresh());
         if (_current != null) CountBox.Text = _current.Set.Collected.ToString();
         ShowCount();
-        ApplyFilter();
+        if (MissingOnly.IsChecked == true) ApplyFilter();
     }
 
     private void SetAll(IEnumerable<CollectibleSetModel> sets, bool found)
@@ -205,7 +206,9 @@ public partial class CollectiblesView : UserControl
     {
         var mapped = _items.Where(i => i.HasLocation && (MissingOnly.IsChecked != true || !i.Collected)).ToList();
         if (mapped.Count == 0) return;
-        int start = _selected == null ? (direction > 0 ? -1 : 0) : mapped.IndexOf(_selected);
+        int start = _selected == null ? -1 : mapped.IndexOf(_selected);
+        // Nothing picked, or an item without a place on the map: start from the first or the last one.
+        if (start < 0) start = direction > 0 ? -1 : 0;
         for (int n = 1; n <= mapped.Count; n++)
         {
             var item = mapped[((start + direction * n) % mapped.Count + mapped.Count) % mapped.Count];

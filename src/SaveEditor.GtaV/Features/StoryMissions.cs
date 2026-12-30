@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
 
 namespace SaveEditor.GtaV;
 
@@ -13,10 +12,12 @@ public sealed record StoryChoiceOption(char Letter, string Name);
 public sealed class StoryMission
 {
     private readonly PsoNode _done, _order, _time, _score;
+    private readonly PsoNode _record;
 
     internal StoryMission(MissionInfo info, PsoNode record)
     {
         Info = info;
+        _record = record;
         var f = record.Children;
         (_done, _order, _time, _score) = (f[0], f[3], f[4], f[5]);
     }
@@ -44,6 +45,8 @@ public sealed class StoryMission
 
     /// <summary>When it was completed relative to the other missions (0 = first); -1 if not completed.</summary>
     public int Order => _order.GetInt32();
+
+    internal Action CaptureRecord() => PsoNode.Capture(_record.Children);
 
     internal void Write(bool completed, int order)
     {
@@ -171,12 +174,35 @@ public sealed class StoryMissions : ReadOnlyCollection<StoryMission>
         if (changed.Count > 0) UpdateChecklist(changed);
     }
 
+    /// <summary>
+    /// Remembers a mission's record (when it was completed, its time and score) and stat; the result puts them back.
+    /// Completing the mission again instead would give it a new place at the end of the order.
+    /// </summary>
+    public Action CaptureState(StoryMission mission)
+    {
+        bool completed = mission.Completed;
+        var record = mission.CaptureRecord();
+        var stats = StatNames(mission).Select(n => (Name: n, Value: _stats!.GetInt(n))).ToList();
+        return () =>
+        {
+            // The counter and the checklist entry first, then the record exactly as it was.
+            SetCompleted(mission, completed);
+            record();
+            foreach (var (name, value) in stats) _stats!.SetInt(name, value);
+        };
+    }
+
+    // The mission's stats in this save. The Jewel Store Job has one per approach; its name ends in the approach letter.
+    private IEnumerable<string> StatNames(StoryMission m) =>
+        m.Info.Stat is not { } stat || _stats == null ? []
+        : (stat.Contains('*') ? Choices[StoryChoice.JewelStore].Options.Select(o => stat.Replace('*', o.Letter)) : [stat])
+            .Where(n => _stats.Has(StatKind.Int32, n));
+
     private void SetStat(StoryMission m, int value)
     {
-        if (_stats == null || m.Info.Stat == null) return;
-        // The Jewel Store Job's stat name ends in the approach letter.
-        string name = m.Info.Stat.Replace("*", _selected[StoryChoice.JewelStore].ToString(CultureInfo.InvariantCulture));
-        if (_stats.Has(StatKind.Int32, name)) _stats.SetInt(name, value);
+        // Completing sets the chosen approach's stat. Clearing clears both: the choice may have changed since.
+        foreach (var name in StatNames(m))
+            if (value == 0 || m.Info.Stat!.Replace('*', _selected[StoryChoice.JewelStore]) == name) _stats!.SetInt(name, value);
     }
 
     private void UpdateChecklist(IEnumerable<StoryMission> changed)

@@ -49,8 +49,9 @@ public sealed class BackupService(string backupRoot)
         catch (SaveFormatException) { }
         catch (ArgumentException) { original = null; }
         var parts = Path.GetFileName(path).Split('.');
-        var created = parts.Length > 1 && DateTime.TryParseExact(parts[1], "yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture,
-            DateTimeStyles.None, out var stamp) ? stamp : File.GetLastWriteTime(path);
+        // The saved file's own name may contain dots too, so look for the stamp from the end.
+        var created = parts.Skip(1).Reverse().Select(p => DateTime.TryParseExact(p, "yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var stamp) ? stamp : (DateTime?)null).FirstOrDefault(d => d != null) ?? File.GetLastWriteTime(path);
         return new SaveBackup(path, SgtaFile.ReadTitle(path) ?? "Unreadable backup", created, original);
     }).OrderByDescending(b => b.Created).ToList();
 

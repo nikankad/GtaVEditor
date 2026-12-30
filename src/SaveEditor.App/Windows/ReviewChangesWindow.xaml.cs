@@ -70,8 +70,8 @@ public partial class ReviewChangesWindow : Window
     {
         if (MessageBox.Show(this, "Put back every change that can be undone?", "Undo everything", MessageBoxButton.YesNo,
                 MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        // Stats last: undoing missions and collectibles fixes most of their counters on its own.
-        foreach (var c in _tracker.Changes().OrderBy(c => c.Section == StatsSection))
+        // Undoing missions and collectibles also changes their checklist entries and counters, so those go last.
+        foreach (var c in _tracker.Changes().OrderBy(c => c.Section switch { StatsSection => 2, "Checklist" => 1, _ => 0 }))
             if (c.IsChanged()) c.Undo?.Invoke();
         _undone();
         Fill();

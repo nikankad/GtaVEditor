@@ -32,6 +32,9 @@ public sealed class CharacterStatus
         set => _health.SetValue(Check(value, 0, 100).ToString(CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Remembers the exact health, which <see cref="Health"/> rounds; the result puts it back.</summary>
+    public Action CaptureHealth() => PsoNode.Capture([_health]);
+
     /// <summary>Body armor in percent.</summary>
     public int Armor { get => _armor.GetInt32(); set => _armor.SetInt32(Check(value, 0, 100)); }
 

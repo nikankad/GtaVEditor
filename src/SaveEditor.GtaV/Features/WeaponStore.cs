@@ -70,6 +70,17 @@ public sealed class CharacterWeapon
         foreach (var n in _slot) n.SetInt32(0);
     }
 
+    /// <summary>
+    /// Remembers whether the character has the weapon and its ammo; the result puts that back. A weapon given or taken
+    /// away since then gets its whole slot back, tint and attachments included; otherwise those are left alone.
+    /// </summary>
+    public Action CaptureState()
+    {
+        bool owned = Owned;
+        Action slot = PsoNode.Capture(_slot), ammo = PsoNode.Capture([_slot[1]]);
+        return () => (Owned == owned ? ammo : slot)();
+    }
+
     // Current saves keep attachments and tint in their own ints; older ones pack both into the third int, with the
     // tint as a single bit from bit 20 up.
     private const int TintShift = 20, AttachmentMask = (1 << TintShift) - 1;

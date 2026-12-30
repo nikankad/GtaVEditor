@@ -186,8 +186,13 @@ public sealed class ModShopModel : Observable
                 list.Add(new ModCategory(g, row.Label, () => row.Options.Select((n, i) => Option(n, () => row.Selected == i, () => row.Selected = i)).ToList(),
                     m.Look.Info?.PartsNumbered == true ? "The game's names for this car's parts aren't known, so they're numbered in the mod shop's order." : null));
             if (m.LiveryVisibility == Visibility.Visible)
-                list.Add(new ModCategory(g, "Livery", () => m.LiveryNames.Select((n, i) => Option(n, () => m.Livery == i, () => m.Livery = i,
-                    i > 0 ? GamePictures.Livery(_slot.ModelHash, i - 1) : null)).ToList()));
+            {
+                // The menu asks for its options after every choice, so load the pictures once and hold on to them.
+                var pictures = new Lazy<List<ImageSource?>>(() =>
+                    m.LiveryNames.Select((_, i) => i > 0 ? GamePictures.Livery(_slot.ModelHash, i - 1) : null).ToList());
+                list.Add(new ModCategory(g, "Livery", () => m.LiveryNames.Select((n, i) =>
+                    Option(n, () => m.Livery == i, () => m.Livery = i, pictures.Value[i])).ToList()));
+            }
             list.Add(ModCategory.ForAction(g, "Reset body to stock", m.ResetBodyParts, "Puts every body part, the livery and the rims back to the car's own."));
         }
 

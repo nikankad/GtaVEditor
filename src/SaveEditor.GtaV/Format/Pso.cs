@@ -417,6 +417,13 @@ public sealed class PsoNode
         BinaryPrimitives.WriteInt32BigEndian(Bytes(4), value);
     }
 
+    /// <summary>Remembers the exact bytes of the value nodes among <paramref name="nodes"/>; the result puts them back.</summary>
+    internal static Action Capture(IEnumerable<PsoNode> nodes)
+    {
+        var saved = nodes.Where(n => n.IsValue).Select(n => (Node: n, Bytes: n.Bytes(ReadSize(n.Field!)).ToArray())).ToList();
+        return () => saved.ForEach(s => s.Bytes.CopyTo(s.Node.Bytes(s.Bytes.Length)));
+    }
+
     /// <summary>Parses and writes a value of this node's type. Throws FormatException/OverflowException on bad input.</summary>
     public void SetValue(string text)
     {

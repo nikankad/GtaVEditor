@@ -24,6 +24,9 @@ public sealed class HeistCrew
     /// <summary>Clears the "dead" mark so crew members killed during a heist can be hired again.</summary>
     public void ReviveAll() => _dead.SetInt32(_dead.GetInt32() & ~AllMembers);
 
+    /// <summary>Remembers who is unlocked and dead; the result puts it back.</summary>
+    public Action CaptureState() => PsoNode.Capture([_unlocked, _dead]);
+
     private static int Count(int bits) => System.Numerics.BitOperations.PopCount((uint)(bits & AllMembers));
 
     public static HeistCrew Load(PsoDocument pso)

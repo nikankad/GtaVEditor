@@ -60,11 +60,31 @@ public partial class EditorPage : UserControl, IGuardedPage
         {
             _changeCheckPending = false;
             SetDirty(_doc.HasChanges);
+            if (_progressPending)
+            {
+                _progressPending = false;
+                foreach (var i in _checklistItems) i.Refresh();
+                if (_checklistItems.Count > 0) ShowChecklistSummary();
+            }
+            // Most edits move some stat (cash, counters, weapon unlocks), so the Stats tab always follows.
+            _statRows.ForEach(r => r.Refresh());
             ApplyCompletionFilters();
         }, System.Windows.Threading.DispatcherPriority.DataBind);
     }
 
-    private bool _changeCheckPending;
+    /// <summary>For edits that also tick checklist entries: missions, strangers, collectibles and Flight School.</summary>
+    private void ProgressChanged()
+    {
+        _progressPending = true;
+        Changed();
+    }
+
+    private bool _changeCheckPending, _progressPending;
+
+    /// <summary>Takes in text still being typed; boxes normally commit when they lose the focus, which shortcuts and
+    /// closing the window don't cause.</summary>
+    private static void CommitTyping() =>
+        (Keyboard.FocusedElement as TextBox)?.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
 
     private void Editor_KeyDown(object sender, KeyEventArgs e)
     {
@@ -77,9 +97,7 @@ public partial class EditorPage : UserControl, IGuardedPage
         else if (e.Key == Key.S && (Keyboard.Modifiers == ModifierKeys.Control
                  || Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift)))
         {
-            // Buttons normally move focus and commit LostFocus bindings. Shortcuts must do this too.
-            if (Keyboard.FocusedElement is TextBox textBox)
-                textBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+            CommitTyping();
             SearchPopup.IsOpen = false;
             e.Handled = true;
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) SaveAs_Click(sender, e);
@@ -131,11 +149,7 @@ public partial class EditorPage : UserControl, IGuardedPage
     /// <summary>Shows what changed; returns false if the user went back to editing.</summary>
     private bool Review(string? confirm)
     {
-        var review = new ReviewChangesWindow(_tracker, confirm, () =>
-        {
-            Changed();
-            RefreshAll();
-        }) { Owner = _shell };
+        var review = new ReviewChangesWindow(_tracker, confirm, RefreshAll) { Owner = _shell };
         return review.ShowDialog() == true;
     }
 
@@ -168,17 +182,11 @@ public partial class EditorPage : UserControl, IGuardedPage
             .OrderBy(v => !v.Label.StartsWith(text, StringComparison.OrdinalIgnoreCase))
             .ThenBy(v => v.Section == "Stats")
             .ToList();
-        SearchResults.ItemsSource = hits.Take(MaxHits).Select(v => new SearchHit(v, SearchToggled)).ToList();
+        SearchResults.ItemsSource = hits.Take(MaxHits).Select(v => new SearchHit(v, RefreshAll)).ToList();
         SearchFooter.Text = hits.Count == 0 ? $"Nothing matches \"{text}\"."
             : hits.Count > MaxHits ? $"Showing {MaxHits} of {hits.Count:N0}. Type more to narrow it down. Click a result to go to its tab."
             : $"{hits.Count} result{(hits.Count == 1 ? "" : "s")}. Click one to go to its tab, or tick it to change it here.";
         SearchPopup.IsOpen = true;
-    }
-
-    private void SearchToggled()
-    {
-        Changed();
-        RefreshAll();
     }
 
     private void Search_KeyDown(object sender, KeyEventArgs e)
@@ -236,7 +244,8 @@ public partial class EditorPage : UserControl, IGuardedPage
             case "Weapons":
                 foreach (var button in CharacterPicker.Children.OfType<RadioButton>())
                     if (button.Tag as string == who) button.IsChecked = true;
-                target = e => e.DataContext is WeaponModel w && w.Weapon.Character == who && w.Label == name;
+                target = e => e.DataContext is WeaponModel w && w.Weapon.Character == who
+                              && (name == w.Label || name == w.Label + " tint and attachments");
                 break;
             case "Checklist":
                 ChecklistIncomplete.IsChecked = false;
@@ -248,6 +257,7 @@ public partial class EditorPage : UserControl, IGuardedPage
                 break;
             case "Missions":
                 MissionsIncomplete.IsChecked = false;
+                MissionSearch.Clear();
                 var mission = _missions?.FirstOrDefault(m => m.Name == hit.Label);
                 if (mission?.Choice is { } choice && _missions != null)
                 {
@@ -273,7 +283,9 @@ public partial class EditorPage : UserControl, IGuardedPage
             case "Vehicles":
                 target = e => e.DataContext switch
                 {
-                    GarageSlotModel g => $"{g.Slot.Garage}, space {g.Slot.Number}" == hit.Label,
+                    // Also "…, space 1: paint, plate and upgrades", which is on the same card.
+                    GarageSlotModel g => $"{g.Slot.Garage}, space {g.Slot.Number}" is var space
+                                         && (hit.Label == space || hit.Label.StartsWith(space + ": ", StringComparison.Ordinal)),
                     PropertyVehicleModel v => $"{v.Place} ({v.Owner})" == hit.Label,
                     PropertyModel property => "Business: " + property.Name == hit.Label,
                     _ => false,
@@ -288,15 +300,6 @@ public partial class EditorPage : UserControl, IGuardedPage
     private readonly CollectiblesView _collectibles;
     private readonly UnlocksView _unlocks;
     private readonly GameFlagsView _flags;
-
-    /// <summary>Collectibles and Flight School also tick checklist entries and change counter stats.</summary>
-    private void ProgressChanged()
-    {
-        Changed();
-        foreach (var i in _checklistItems) i.Refresh();
-        if (_checklistItems.Count > 0) ShowChecklistSummary();
-        _statRows.ForEach(r => r.Refresh());
-    }
 
     // ---- Player: one card per character, plus the game clock ----
 
@@ -406,6 +409,7 @@ public partial class EditorPage : UserControl, IGuardedPage
     private void ChoosePropertyVehicle_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not PropertyVehicleModel slot) return;
+        slot.Init(); // start on what's there now; an undo may have changed it
         var picker = new VehiclePickerWindow(slot.Vehicles, slot.Vehicle, $"{slot.Owner}: {slot.Place}", "Give") { Owner = _shell };
         if (picker.ShowDialog() != true || picker.Vehicle == null) return;
         (slot.Vehicle, slot.Colour) = (picker.Vehicle, picker.Colour);
@@ -427,7 +431,7 @@ public partial class EditorPage : UserControl, IGuardedPage
     private void ChooseVehicle_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not GarageSlotModel slot) return;
-        var picker = new VehiclePickerWindow(slot.Vehicles, slot.Vehicle, $"{slot.Slot.Garage}, space {slot.Slot.Number}", "Park here") { Owner = _shell };
+        var picker = new VehiclePickerWindow(slot.Vehicles, VehicleCatalog.Find(slot.Slot.ModelHash) ?? slot.Vehicle, $"{slot.Slot.Garage}, space {slot.Slot.Number}", "Park here") { Owner = _shell };
         if (picker.ShowDialog() != true || picker.Vehicle == null) return;
         (slot.Vehicle, slot.Colour) = (picker.Vehicle, picker.Colour);
         slot.Park();
@@ -439,6 +443,7 @@ public partial class EditorPage : UserControl, IGuardedPage
     {
         if ((sender as FrameworkElement)?.DataContext is not GarageSlotModel { CanEmpty: true } slot) return;
         new VehicleCustomiseWindow(slot.Slot, Changed) { Owner = _shell }.ShowDialog();
+        slot.Refresh(); // the card shows the plate
     }
 
     // ---- Heist crew ----
@@ -644,11 +649,7 @@ public partial class EditorPage : UserControl, IGuardedPage
             ChecklistSummary.Visibility = Visibility.Collapsed;
             return;
         }
-        _checklistItems = checklist.Select(i => new ChecklistItemModel(checklist, i, () =>
-        {
-            Changed();
-            ShowChecklistSummary();
-        })).ToList();
+        _checklistItems = checklist.Select(i => new ChecklistItemModel(checklist, i, ProgressChanged)).ToList();
         foreach (var group in GroupTitles.Keys.Where(g => _checklistItems.Any(i => i.Item.Group == g)))
         {
             var button = new RadioButton
@@ -684,9 +685,7 @@ public partial class EditorPage : UserControl, IGuardedPage
         var list = items.Where(i => i.Done != done).ToList();
         if (list.Count == 0) return;
         _doc.Checklist.SetCompleted(list.Select(i => i.Item), done);
-        foreach (var i in list) i.Refresh();
-        Changed();
-        ShowChecklistSummary();
+        ProgressChanged();
     }
 
     private void ChecklistAllDone_Click(object sender, RoutedEventArgs e) =>
@@ -794,12 +793,9 @@ public partial class EditorPage : UserControl, IGuardedPage
 
     private void MissionsChanged()
     {
-        Changed();
+        ProgressChanged();
         foreach (var m in _missionItems) m.Refresh();
         ShowMissionSummary();
-        // Missions tick their checklist entries too.
-        foreach (var i in _checklistItems) i.Refresh();
-        if (_checklistItems.Count > 0) ShowChecklistSummary();
     }
 
     private void CompleteNextMission_Click(object sender, RoutedEventArgs e)
@@ -855,11 +851,9 @@ public partial class EditorPage : UserControl, IGuardedPage
 
     private void StrangersChanged()
     {
-        Changed();
+        ProgressChanged();
         foreach (var m in _strangerItems) m.Refresh();
         ShowStrangersCount();
-        foreach (var i in _checklistItems) i.Refresh();
-        if (_checklistItems.Count > 0) ShowChecklistSummary();
     }
 
     private void SetStrangers(bool done)
@@ -951,6 +945,7 @@ public partial class EditorPage : UserControl, IGuardedPage
 
     public bool ConfirmLeave()
     {
+        CommitTyping();
         if (!_doc.HasChanges) return true;
         return MessageBox.Show(_shell, $"Save your changes to \"{_doc.Title}\" before leaving?", "Unsaved changes",
                 MessageBoxButton.YesNoCancel, MessageBoxImage.Question) switch

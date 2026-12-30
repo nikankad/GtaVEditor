@@ -50,6 +50,13 @@ public sealed class PropertyVehicleSlot
         Zero(_entry);
     }
 
+    /// <summary>Remembers the whole slot; the result puts it back exactly.</summary>
+    public Action CaptureState()
+    {
+        static IEnumerable<PsoNode> Values(PsoNode n) => n.Children.SelectMany(c => c.IsValue ? [c] : Values(c));
+        return PsoNode.Capture(Values(_entry));
+    }
+
     private PsoNode Node(uint hash) => _entry.Children.First(c => c.NameHash == hash);
 
     internal static bool HasLayout(PsoNode entry) =>
@@ -117,6 +124,9 @@ public sealed class Property
             Node(Time).SetInt32(value == null ? 0 : _now.GetInt32());
         }
     }
+
+    /// <summary>Remembers the owner and when they bought it; the result puts both back.</summary>
+    public Action CaptureState() => PsoNode.Capture([Node(Owner), Node(State), Node(Time)]);
 
     private PsoNode Node(uint hash) => _entry.Children.First(c => c.NameHash == hash);
 

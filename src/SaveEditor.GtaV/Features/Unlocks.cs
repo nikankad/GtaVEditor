@@ -195,6 +195,9 @@ public sealed class DirectorModeUnlocks
         foreach (var (node, _, all) in _groups) node.SetInt32(node.GetInt32() | all);
     }
 
+    /// <summary>Remembers which actors are unlocked; the result puts it back.</summary>
+    public Action CaptureState() => PsoNode.Capture(_groups.Select(g => g.Node));
+
     public static DirectorModeUnlocks Load(PsoDocument pso)
     {
         var dm = CompletionOrder.ScriptData(pso).Children.FirstOrDefault(n => n.NameHash == PsoNames.Hash("DIRECTOR_SAVED_STRUCT"))

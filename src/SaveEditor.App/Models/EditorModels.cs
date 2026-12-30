@@ -557,7 +557,13 @@ public sealed class StatRowModel(StatEntry entry, Action onChanged) : Observable
 
     public string Detail => string.Join(" · ", new[]
     {
-        entry.Min != null ? $"{entry.Min:N0} to {entry.Max:N0}" : null,
+        (entry.Min, entry.Max) switch
+        {
+            ({ } min, { } max) => $"{min:N0} to {max:N0}",
+            ({ } min, null) => $"{min:N0} or more",
+            (null, { } max) => $"{max:N0} or less",
+            _ => null,
+        },
         entry.ReadOnlyNote,
     }.Where(s => s != null));
 

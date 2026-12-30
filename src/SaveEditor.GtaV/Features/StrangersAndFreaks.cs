@@ -43,10 +43,12 @@ public sealed class StrangerMission
     private const int PassedBits = 63, UnplayedBits = 0b010010;
 
     private readonly PsoNode _state, _done, _order, _score;
+    private readonly PsoNode _record;
 
     internal StrangerMission(StrangerInfo info, PsoNode record)
     {
         Info = info;
+        _record = record;
         var f = record.Children;
         (_state, _done, _order, _score) = (f[0], f[1], f[3], f[5]);
     }
@@ -73,6 +75,8 @@ public sealed class StrangerMission
     private const int PassedOnlyBit = 32, DamagedGoodsBits = 56, DamagedGoods = 36;
 
     public int Order => _order.GetInt32();
+
+    internal Action CaptureRecord() => PsoNode.Capture(_record.Children);
 
     internal void Write(bool completed, int order)
     {
@@ -114,6 +118,19 @@ public sealed class StrangersAndFreaks : ReadOnlyCollection<StrangerMission>
             throw new SaveFormatException("The Strangers and Freaks records in this save are not in the expected layout.");
         return new StrangersAndFreaks(StrangerInfo.All.Select(i => new StrangerMission(i, records.Children[i.Index])).ToList(),
             data, counter, checklist);
+    }
+
+    /// <summary>Remembers a mission's record (state, order and score); the result puts it back.</summary>
+    public Action CaptureState(StrangerMission mission)
+    {
+        bool completed = mission.Completed;
+        var record = mission.CaptureRecord();
+        return () =>
+        {
+            // The counter and the checklist entry first, then the record exactly as it was.
+            SetCompleted(mission, completed);
+            record();
+        };
     }
 
     public void SetCompleted(StrangerMission mission, bool completed) => SetCompleted([mission], completed);

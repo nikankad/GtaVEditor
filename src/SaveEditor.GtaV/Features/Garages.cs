@@ -190,6 +190,18 @@ public sealed class GarageSlot
         PlateStyle = snapshot[^1];
     }
 
+    /// <summary>Remembers the whole space (vehicle, position, look and plate); the result puts it back exactly.</summary>
+    public Action CaptureState()
+    {
+        var look = SnapshotLook();
+        var values = PsoNode.Capture([.. _entry.Children, .. Node(Look).Children]);
+        return () =>
+        {
+            RestoreLook(look);
+            values();
+        };
+    }
+
     private PsoNode Node(uint hash) => _entry.Children.First(c => c.NameHash == hash);
     private void Set(uint hash, object value) => SetIn(_entry, hash, value);
 

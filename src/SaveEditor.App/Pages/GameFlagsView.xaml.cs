@@ -8,13 +8,18 @@ namespace SaveEditor.App;
 public partial class GameFlagsView : UserControl
 {
     private readonly List<GameFlagModel> _flags = [];
+    private int _shown;
 
     public GameFlagsView(GtaVSaveDocument doc, Action onChanged)
     {
         InitializeComponent();
         try
         {
-            _flags = doc.Flags.Select(f => new GameFlagModel(f, onChanged)).ToList();
+            _flags = doc.Flags.Select(f => new GameFlagModel(f, () =>
+            {
+                onChanged();
+                ShowCount();
+            })).ToList();
         }
         catch (SaveFormatException ex)
         {
@@ -29,8 +34,11 @@ public partial class GameFlagsView : UserControl
         var search = Search.Text.Trim();
         var shown = _flags.Where(f => search.Length == 0 || f.Matches(search)).ToList();
         Groups.ItemsSource = shown.GroupBy(f => f.Group).ToList();
-        CountText.Text = $"{shown.Count} of {_flags.Count} flags · {_flags.Count(f => f.On)} on";
+        _shown = shown.Count;
+        ShowCount();
     }
+
+    private void ShowCount() => CountText.Text = $"{_shown} of {_flags.Count} flags · {_flags.Count(f => f.On)} on";
 
     private void Search_Changed(object sender, RoutedEventArgs e) => Filter();
 

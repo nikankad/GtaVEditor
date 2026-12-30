@@ -93,6 +93,8 @@ public partial class VehicleCustomiseWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Enter on Done, Cancel or Back presses that button instead of the picked row.
+        if (e.Key == Key.Enter && Keyboard.FocusedElement is Button) return;
         var typing = Keyboard.FocusedElement is TextBox;
         switch (e.Key)
         {

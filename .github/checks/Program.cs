@@ -228,6 +228,116 @@ try
         var pso = PsoDocument.Load(Body(("PSIN", data), ("PMAP", map), ("PSCH", schema)));
         Assert(pso.Root.Children.Select(c => c.IsWholeNumber).SequenceEqual([false, true, false, true]));
     });
+    Check("Undoing a mission change restores its order, time, score and stat exactly", () =>
+    {
+        var (pso, stats) = StorySave();
+        foreach (bool useStats in new[] { true, false })
+        {
+            var missions = StoryMissions.Load(pso, useStats ? stats : null, null);
+            var before = (Save: pso.Data.ToArray(), Heist: stats.GetInt("FL_CO_JH2A"), Prologue: stats.GetInt("FL_CO_PRO1"));
+            foreach (var code in new[] { "PRO1", "JH2", "ARM1" })
+            {
+                var mission = missions.Single(m => m.Code == code);
+                var undo = missions.CaptureState(mission);
+                missions.SetCompleted(mission, !mission.Completed);
+                Assert(!pso.Data.SequenceEqual(before.Save));
+                undo();
+                Assert(pso.Data.SequenceEqual(before.Save));
+                Assert(stats.GetInt("FL_CO_JH2A") == before.Heist && stats.GetInt("FL_CO_PRO1") == before.Prologue);
+            }
+        }
+    });
+    Check("Clearing the Jewel Store Job clears its stat even after picking the other approach", () =>
+    {
+        var (pso, stats) = StorySave();
+        var missions = StoryMissions.Load(pso, stats, null);
+        Assert(missions.Selected(StoryChoice.JewelStore) == 'A' && stats.GetInt("FL_CO_JH2A") == 2);
+        missions.Select(StoryChoice.JewelStore, 'B');
+        var heist = missions.Single(m => m.Code == "JH2");
+        missions.SetCompleted(heist, false);
+        Assert(stats.GetInt("FL_CO_JH2A") == 0 && stats.GetInt("FL_CO_JH2B") == 0);
+        missions.SetCompleted(heist, true);
+        Assert(stats.GetInt("FL_CO_JH2A") == 0 && stats.GetInt("FL_CO_JH2B") > 0);
+    });
+    Check("Undoing a Strangers and Freaks change restores the record exactly", () =>
+    {
+        var (pso, _) = StorySave();
+        var strangers = StrangersAndFreaks.Load(pso, null);
+        var before = pso.Data.ToArray();
+        foreach (var mission in strangers.Take(2))
+        {
+            var undo = strangers.CaptureState(mission);
+            strangers.SetCompleted(mission, !mission.Completed);
+            Assert(!pso.Data.SequenceEqual(before));
+            undo();
+            Assert(pso.Data.SequenceEqual(before));
+        }
+    });
+    Check("Undoing a parked vehicle restores the space exactly, whatever was parked since", () =>
+    {
+        var (pso, slot) = GarageSave();
+        Assert(GarageSlot.HasLayout(pso.Root));
+        var undoToEmpty = slot.CaptureState();
+        var empty = pso.Data.ToArray();
+        slot.Place(VehicleCatalog.RoadVehicles[0], VehicleColour.All[3]);
+        slot.PlateText = "FIRST";
+        // As after a save: what's there now is the new starting point.
+        var undoToFirst = slot.CaptureState();
+        var first = pso.Data.ToArray();
+        slot.Place(VehicleCatalog.RoadVehicles[5], VehicleColour.All[0]);
+        Assert(!pso.Data.SequenceEqual(first));
+        undoToFirst();
+        Assert(pso.Data.SequenceEqual(first) && slot.PlateText == "FIRST" && !slot.IsEmpty);
+        slot.Clear();
+        undoToFirst();
+        Assert(pso.Data.SequenceEqual(first));
+        undoToEmpty();
+        Assert(pso.Data.SequenceEqual(empty) && slot.IsEmpty);
+    });
+    Check("Undoing a weapon change keeps attachments and ammo", () =>
+    {
+        var pso = Tree(20, new StructDef(1, 20, Enumerable.Range(0, 5).Select(i => new FieldDef((uint)(10 + i), PsoType.SInt, i * 4)).ToArray()));
+        var info = WeaponCatalog.All.Single(w => w.Id == "WEAPON_PISTOL");
+        var weapon = new CharacterWeapon("Michael", info, pso.Root.Children);
+        weapon.Give();
+        weapon.Ammo = 120;
+        weapon.Tint = 2;
+        weapon.SetAttachment(weapon.Attachments[3], true);
+        pso.Root.Children[2].SetInt32(pso.Root.Children[2].GetInt32() | 1); // a bit the game keeps for itself
+        var before = pso.Data.ToArray();
+        var undo = weapon.CaptureState();
+        weapon.Remove();
+        undo();
+        Assert(pso.Data.SequenceEqual(before));
+        // Only the ammo changed: a tint picked since then stays.
+        weapon.Ammo = 5;
+        weapon.Tint = 4;
+        undo();
+        Assert(weapon.Ammo == 120 && weapon.Tint == 4);
+    });
+    Check("Undoing a business sale restores the purchase time", () =>
+    {
+        const uint owner = 0xBE27B286, state = 0xAD21F043, time = 0x9EECB4A5;
+        var pso = Tree(16, new StructDef(1, 16, new(owner, PsoType.SInt, 0), new(state, PsoType.SInt, 4), new(time, PsoType.SInt, 8), new(5, PsoType.SInt, 12)));
+        var nodes = pso.Root.Children;
+        foreach (var (node, value) in nodes.Zip(new[] { 1, 7, 1234, 9999 })) node.SetInt32(value);
+        var before = pso.Data.ToArray();
+        var business = new Property("Bar", "Bar", 1, pso.Root, nodes[3]);
+        var undo = business.CaptureState();
+        business.OwnerIndex = null;
+        business.OwnerIndex = 2;
+        undo();
+        Assert(pso.Data.SequenceEqual(before));
+    });
+    Check("Backups of files with dots in their name keep their own date", () =>
+    {
+        var path = Path.Combine(work, "my.old.save");
+        File.WriteAllBytes(path, Save(RandomNumberGenerator.GetBytes(32)));
+        File.SetLastWriteTime(path, new DateTime(2020, 1, 2));
+        var backups = new BackupService(Path.Combine(work, "dotted-backups"));
+        backups.Backup(path);
+        Assert(backups.Entries().Single().Created > DateTime.Now.AddMinutes(-5));
+    });
 }
 finally { Directory.Delete(work, recursive: true); }
 Console.WriteLine($"{passed} passed, {failed} failed.");
@@ -287,3 +397,104 @@ static (byte[] Data, byte[] Map, byte[] Schema) Schema(params (PsoType Type, int
     }
     return (new byte[16], map, schema);
 }
+
+// A PSO tree of nested structs: the first one is the root, and all of the data is one block.
+static PsoDocument Tree(int size, params StructDef[] structs)
+{
+    var map = new byte[24];
+    Put(map, 0, 1);
+    BinaryPrimitives.WriteUInt16BigEndian(map.AsSpan(4), 1);
+    Put(map, 8, (int)structs[0].Hash);
+    Put(map, 12, 8);
+    Put(map, 20, size);
+    var schema = new byte[4 + structs.Sum(s => 8 + 12 + 12 * s.Fields.Length)];
+    Put(schema, 0, structs.Length);
+    int at = 4 + 8 * structs.Length;
+    for (int i = 0; i < structs.Length; i++)
+    {
+        Put(schema, 4 + 8 * i, (int)structs[i].Hash);
+        Put(schema, 8 + 8 * i, at + 8);
+        Put(schema, at, structs[i].Fields.Length);
+        Put(schema, at + 4, structs[i].Length);
+        at += 12;
+        foreach (var f in structs[i].Fields)
+        {
+            Put(schema, at, unchecked((int)f.Name));
+            schema[at + 4] = (byte)f.Type;
+            schema[at + 5] = f.Subtype;
+            BinaryPrimitives.WriteUInt16BigEndian(schema.AsSpan(at + 6), (ushort)f.Offset);
+            Put(schema, at + 8, unchecked((int)f.Reference));
+            at += 12;
+        }
+    }
+    return PsoDocument.Load(Body(("PSIN", new byte[size]), ("PMAP", map), ("PSCH", schema)));
+}
+
+// The mission records of a story in progress: the Prologue, the Smart Jewel Store approach and one stranger done.
+static (PsoDocument Pso, StatStore Stats) StorySave()
+{
+    const int strangersAt = 2408;
+    var record = Enumerable.Range(0, 6).Select(i => new FieldDef((uint)(20 + i), i < 5 ? PsoType.SInt : PsoType.Float, i * 4)).ToArray();
+    static FieldDef[] Records(uint name, int count, int at) =>
+        [new(0x100, PsoType.Structure, 0, 7), new(name, PsoType.Array, at, (uint)count << 16, 1)];
+    var pso = Tree(strangersAt + 63 * 24,
+        new StructDef(1, 4000, new FieldDef(0x4B041FD7, PsoType.Structure, 0, 2)),
+        new StructDef(2, 4000, new FieldDef(0x77714C97, PsoType.Structure, 0, 3)),
+        new StructDef(3, 4000, new FieldDef(0x412DDFE6, PsoType.Structure, 0, 4)),
+        new StructDef(4, 4000, [.. Records(0xA2A52C6E, 63, strangersAt), new(0x2FC0B451, PsoType.Structure, 0, 5),
+            new(0x83B9CA30, PsoType.Structure, 2400, 6), new(0x91D94BB8, PsoType.SInt, 2404)]),
+        new StructDef(5, 2400, Records(0x739B7568, 100, 0)),
+        new StructDef(6, 4, new FieldDef(0xFAA57378, PsoType.SInt, 0)),
+        new StructDef(7, 24, record));
+    void Done(int at, int order, int doneField)
+    {
+        Put(pso.Data, at + 4 * doneField, 1);
+        Put(pso.Data, at + 12, order);
+        Put(pso.Data, at + 16, 777);
+        BinaryPrimitives.WriteSingleBigEndian(pso.Data.AsSpan(at + 20), 87.5f);
+    }
+    for (int i = 0; i < 100; i++) Put(pso.Data, i * 24 + 12, -1);
+    for (int i = 0; i < 63; i++) Put(pso.Data, strangersAt + i * 24 + 12, -1);
+    Done(53 * 24, 0, 0);           // Prologue
+    Done(87 * 24, 1, 0);           // Bugstars Equipment (Smart)
+    Done(90 * 24, 2, 0);           // The Jewel Store Job
+    Done(strangersAt, 3, 1);
+    Put(pso.Data, strangersAt, 63);
+    Put(pso.Data, 2400, 3);
+    Put(pso.Data, 2404, 1);
+
+    static byte[] Table(int stride, string anchor, params (string Name, int Value)[] entries)
+    {
+        var rows = entries.Append((anchor, 0)).Concat(Enumerable.Range(0, 20).Select(i => ($"FILLER_{i}", 0)))
+            .Select(e => (Hash: GtaHash.Joaat(e.Item1), Value: e.Item2)).OrderBy(e => e.Hash).ToList();
+        var table = new byte[rows.Count * stride + 16];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            Put(table, 8 + i * stride, unchecked((int)rows[i].Hash));
+            Put(table, 8 + i * stride + stride - 4, rows[i].Value);
+        }
+        return table;
+    }
+    var stats = StatStore.Load(Body(("PSIN", [
+        .. Table(8, "SP0_TOTAL_CASH", ("FL_CO_PRO1", 1), ("FL_CO_JHP1A", 1), ("FL_CO_JH2A", 2), ("FL_CO_JH2B", 0), ("FL_CO_ARM1", 0)),
+        .. Table(8, "TOTAL_PROGRESS_MADE"), .. Table(12, "SP0_TOTAL_PLAYING_TIME")])));
+    return (pso, stats);
+}
+
+// One empty parking space, with the fields the game's garage entries have.
+static (PsoDocument Pso, GarageSlot Slot) GarageSave()
+{
+    const PsoType I = PsoType.SInt, F = PsoType.Float, B = PsoType.UByte;
+    var pso = Tree(256,
+        new StructDef(1, 256, new(0xDC34682B, F, 0), new(0x5D62EA92, F, 4), new(0x48A1C110, F, 8), new(0x55F7497A, PsoType.UInt, 12),
+            new(0x084DB6A8, I, 16), new(0xE86E76CE, I, 20), new(0x4C2AA15F, I, 24), new(0xA8F45122, I, 28), new(0x6531DDC5, PsoType.Bool, 32),
+            new(0x23D3A43F, PsoType.Bool, 33), new(0x168E3FEC, PsoType.SByte, 34), new(0x2EFCB9E1, I, 36), new(0xFB0454C0, I, 40),
+            new(0xCFF74A31, PsoType.Structure, 112, 2)),
+        new StructDef(2, 64, new(0x143A8221, B, 27), new(0x88466A37, B, 28), new(0x7EEF5789, B, 29), new(0x6BE0316B, B, 30),
+            new(0xE3114EBD, B, 33), new(0xF822F8D8, B, 34), new(0x90BCAA11, B, 35), new(0xE2E82803, B, 40), new(0xA2E90C68, B, 41),
+            new(0x87A334CC, PsoType.UShort, 42), new(0x8EA846D0, B, 26)));
+    return (pso, new GarageSlot("Garage", "Michael", 1, pso.Root, (1.5f, 2.5f, 3.5f, -90, 40)));
+}
+
+sealed record FieldDef(uint Name, PsoType Type, int Offset, uint Reference = 0, byte Subtype = 0);
+sealed record StructDef(uint Hash, int Length, params FieldDef[] Fields);
